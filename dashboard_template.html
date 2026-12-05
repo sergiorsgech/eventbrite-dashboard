@@ -706,12 +706,12 @@ html[data-theme="light"] .foot img{filter:brightness(0) saturate(100%) invert(15
   // Anchors the range to the series' own most recent sale date (not
   // "today") so a long-completed event's "Last 30 Days" shows the tail of
   // its actual sales curve instead of 30 empty days.
-  function buildDailySeries(dailyMap, days) {
+  function buildDailySeries(dailyMap, days, anchorToday) {
     const keys = Object.keys(dailyMap);
     const todayYmd = dateToYmd(new Date());
-    const anchorYmd = keys.length
-      ? (keys.reduce((a, b) => (a > b ? a : b)) > todayYmd ? todayYmd : keys.reduce((a, b) => (a > b ? a : b)))
-      : todayYmd;
+    const latest = keys.length ? keys.reduce((a, b) => (a > b ? a : b)) : todayYmd;
+    // General view and live events run up to today; completed events end at their last sale.
+    const anchorYmd = anchorToday ? todayYmd : (latest > todayYmd ? todayYmd : latest);
     const end = ymdToDate(anchorYmd);
     const start = addDaysUTC(end, -(days - 1));
     const out = [];
@@ -722,11 +722,13 @@ html[data-theme="light"] .foot img{filter:brightness(0) saturate(100%) invert(15
     return out;
   }
 
-  function buildWeeklySeries(dailyMap) {
+  function buildWeeklySeries(dailyMap, anchorToday) {
     const keys = Object.keys(dailyMap).sort();
     if (!keys.length) return [];
     const first = ymdToDate(keys[0]);
-    const last = ymdToDate(keys[keys.length - 1]);
+    const lastKey = keys[keys.length - 1];
+    const todayYmd = dateToYmd(new Date());
+    const last = ymdToDate(anchorToday && todayYmd > lastKey ? todayYmd : lastKey);
     const dow = (first.getUTCDay() + 6) % 7; // 0 = Monday
     let weekStart = addDaysUTC(first, -dow);
     const out = [];
@@ -743,8 +745,10 @@ html[data-theme="light"] .foot img{filter:brightness(0) saturate(100%) invert(15
 
   function currentSeries() {
     const dailyMap = dailyMapFor(selectedEventId);
-    if (selectedRange === "weekly") return buildWeeklySeries(dailyMap);
-    return buildDailySeries(dailyMap, Number(selectedRange));
+    const ev = selectedEventId ? EVENTS_BY_ID.get(selectedEventId) : null;
+    const anchorToday = !ev || ev.status === "live";
+    if (selectedRange === "weekly") return buildWeeklySeries(dailyMap, anchorToday);
+    return buildDailySeries(dailyMap, Number(selectedRange), anchorToday);
   }
 
   const SVG_NS = "http://www.w3.org/2000/svg";
